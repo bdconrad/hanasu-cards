@@ -1,6 +1,6 @@
 /* Hanasu Cards service worker: network first, cache fallback, so the app works offline after one online visit. */
-const CACHE = 'hanasu-v3';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'kana.js', 'kanji-data.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png', 'icon-512.png', 'icon-192.png', 'icon-32.png', 'favicon.ico', 'decks/index.json'];
+const CACHE = 'hanasu-v4';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'kana.js', 'kanji-data.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png', 'icon-512.png', 'icon-192.png', 'icon-32.png', 'favicon.ico', 'decks/index.json', 'audio/index.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -13,7 +13,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== CACHE && !k.startsWith('hanasu-audio-')) await caches.delete(k); // the page owns the audio cache
     await self.clients.claim();
   })());
 });
@@ -24,6 +24,7 @@ self.addEventListener('fetch', e => {
   const sameOrigin = url.origin === location.origin;
   const qrLib = url.hostname === 'cdnjs.cloudflare.com';
   if (!sameOrigin && !qrLib) return;
+  if (sameOrigin && /\/audio\/.+\.mp3$/.test(url.pathname)) return; // voice clips: the page stores these itself (app.js, AUDIO_CACHE)
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {

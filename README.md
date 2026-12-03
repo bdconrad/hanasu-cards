@@ -57,4 +57,15 @@ Plain JSON in `decks/`. List files in `decks/index.json`. Card fields:
 
 Romaji is compared after normalising spelling systems (Hepburn vs Kunrei, macrons vs ou/oo, wo vs o, n' vs nn), so friends can type however they learned. Vowel length is forgiven in both directions: sayonara for sayounara passes, and the verdict shows it read as sayōnara. Everything else, including a dropped n (konichiwa), is strict. A Settings toggle displays romaji with macrons (ō, ū) instead of ou/uu; deck files stay in ou/uu style.
 
-Audio uses the browser's speech synthesis. Chrome's Google Japanese voice honours the speed setting; Apple's Kyoko barely does, so Chrome is the better browser for Listen mode.
+## Voices
+
+Audio comes from recorded clips in `audio/<voice>/`, picked under Settings, Voice. Every card, every kana and every mora has two clips per voice: normal, and a slow one with longer consonants that Slow and Syllables use. The chosen voice is saved on the device for offline use (about 4 MB). "This device's voice" uses the browser's speech synthesis instead, and it also reads anything that has no clip (single kanji on the Kanji tab).
+
+The clips are generated with the VOICEVOX engine and are credited as its terms require: VOICEVOX:四国めたん, VOICEVOX:No.7, VOICEVOX:青山龍星, VOICEVOX:玄野武宏. No.7 is cleared for non-commercial use only.
+
+After adding or changing cards, render again. Start the engine (the `run` binary from a voicevox_engine release, which listens on localhost:50021), then:
+
+    python3 tools/render-audio.py --check   # does the engine read each card the way its romaji says?
+    python3 tools/render-audio.py           # render what is new or changed, prune what is unused
+
+If `--check` lists a card, add its id to `READ_AS` in the script with a spelling the engine reads correctly. Needs ffmpeg.

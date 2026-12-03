@@ -33,7 +33,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.45; -webkit-font-smoothing: antialiased; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 code { font-size: 0.9em; background: var(--line); padding: 0 4px; border-radius: 4px; }
 
@@ -43,7 +43,7 @@ code { font-size: 0.9em; background: var(--line); padding: 0 4px; border-radius:
 nav { display: flex; gap: 4px; }
 nav button { background: none; border: 1px solid transparent; border-radius: 999px; padding: 6px 12px; color: var(--muted); }
 nav button.active, nav button:hover { color: var(--text); border-color: var(--line); }
-nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .view { max-width: 640px; margin: 0 auto; padding: 16px; }
 .panel h1 { font-size: 24px; margin: 8px 0 4px; }
@@ -81,7 +81,7 @@ nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:fo
 
 .field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 .field > span { font-size: 13px; color: var(--muted); }
-.field input, .field textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 18px; width: 100%; }
+.field input, .field textarea, .field select { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 18px; width: 100%; }
 .field.check { flex-direction: row; align-items: center; }
 .field.check input { width: auto; }
 

@@ -1,6 +1,6 @@
 # Hanasu Cards
 
-Speaking-first Japanese flash cards for Ben and friends. Static site: `index.html`, `styles.css`, `app.js`, `kana.js`, `kanji-data.js`, `decks/*.json`. No build step, no dependencies, no framework.
+Speaking-first Japanese flash cards for Ben and friends. Static site: `index.html`, `styles.css`, `app.js`, `kana.js`, `kanji-data.js`, `decks/*.json`, `audio/` (rendered voice clips). No build step, no dependencies, no framework.
 
 ## Run
 
@@ -15,7 +15,8 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 - Cards are interleaved across decks. A session is every selected card at the chosen level; there is no spaced-repetition scheduling. Ben removed it on purpose.
 - Romaji grading: spelling systems unify (Hepburn, Kunrei, macrons, ou/oo, wo/o, final nn). Vowel length is forgiven both ways and the verdict says "read as X". Everything else is strict, including a dropped n. Near misses count as wrong.
 - Display romaji through `fmtRomaji()` so the macron setting applies. Deck files stay in ou/uu style.
-- Audio: prefer the Google Japanese voice (honours rate); Kyoko barely does. Every place audio plays gets Play, Slow and Syllables (Syllables only for multi-mora text). Tap-to-hear surfaces use `tapSpeak()`.
+- Audio: recorded clips in `audio/<voice>/` first, device speech synthesis as the fallback (prefer the Google Japanese voice there; Kyoko barely honours rate). All playback goes through `speak()` / `speakSyllables()`; never call speechSynthesis or the player directly. Slow and Syllables use the `.c.mp3` clip (slow, longer consonants). Every place audio plays gets Play, Slow and Syllables (Syllables only for multi-mora text). Tap-to-hear surfaces use `tapSpeak()`.
+- After adding or changing a card, run `tools/render-audio.py --check`, then `tools/render-audio.py` (see README, Voices). A card with no clip silently falls back to the device voice.
 - Ben's priority is speaking and listening, not reading or writing. Romaji input, Japanese and romaji both displayed.
 
 ## Data
@@ -29,11 +30,11 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 
 ## Offline
 
-`sw.js` caches the shell and decks, network first with cache fallback. New files must be listed in SHELL there. Bump CACHE on changes that should clear old entries. Keep the registration path relative (`sw.js`) because the site lives under /hanasu-cards/ on Pages.
+`sw.js` caches the shell and decks, network first with cache fallback. Voice clips are not handled there: the page stores them itself in `hanasu-audio-v1` (`AUDIO_CACHE` in app.js, `precacheVoice()`), and the service worker leaves any `hanasu-audio-*` cache alone. If existing clips are re-rendered, bump `AUDIO_CACHE` and `VERSION` in tools/render-audio.py together. New files must be listed in SHELL there. Bump CACHE on changes that should clear old entries. Keep the registration path relative (`sw.js`) because the site lives under /hanasu-cards/ on Pages.
 
 ## Public repo
 
-The repo is public. Do not mention other products or apps by name in text, comments, or commits.
+The repo is public. Do not mention other products or apps by name in text, comments, or commits. One exception: the voice credit lines (`VOICEVOX:<name>`) are a condition of the voices' terms and must stay in Settings and the README.
 
 ## Verify
 

@@ -14,7 +14,7 @@ const state = {
   decks: [],            // [{id,name,description,cards:[...]}]
   cards: new Map(),     // id -> card (with deckId)
   progress: load(LS_PROGRESS, {}),
-  settings: Object.assign({ rate: 0.9, autoplay: true, level: 1, macron: false }, load(LS_SETTINGS, {})),
+  settings: Object.assign({ rate: 0.9, autoplay: true, level: 1, macron: false, voice: 'metan' }, load(LS_SETTINGS, {})),
   selected: new Set(load(LS_SELECTED, [])),
   session: null,
   group: null,
@@ -85,7 +85,13 @@ function gradeMeaning(typed, card) {
   return alts.some(a => { const hit = t.filter(w => a.includes(w)).length; return hit === t.length || hit / a.length >= 0.5; }) ? 'ok' : 'bad';
 }
 
-/* ---------- speech ---------- */
+/* ---------- speech ----------
+   Two sources. Rendered clips in audio/<voice>/ (made by tools/render-audio.py) when a rendered voice is
+   picked and the text has a clip; the device's speech synthesis for everything else. Each text has a normal
+   clip and a "clear" clip (slow, longer consonants). Slow and Syllables use the clear one. */
+const AUDIO_CACHE = 'hanasu-audio-v1'; // bump with VERSION in tools/render-audio.py
+const SILENCE = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+let audioIndex = null; // { v, voices: [{id, name, credit}], clips: { text: key } }
 let jaVoice = null;
 function pickVoice() {
   const voices = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
@@ -99,28 +105,113 @@ function utter(text, rate) {
   u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = rate;
   return u;
 }
+
+// One shared player. Phones only let a page start audio from a tap, so the first tap or key press plays a
+// silent clip on it; after that it can be started from code (auto-play on reveal, Syllables steps).
+const player = new Audio();
+let playerDone = null;
+const unlockPlayer = () => { if (!player.src) { player.src = SILENCE; player.play().catch(() => {}); } };
+addEventListener('pointerdown', unlockPlayer, { once: true, capture: true });
+addEventListener('keydown', unlockPlayer, { once: true, capture: true });
+function stopAudio() {
+  speakToken++;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  player.pause();
+  if (playerDone) { const d = playerDone; playerDone = null; d(); }
+}
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const toHira = s => s.replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+function renderedVoice() { const v = state.settings.voice; return audioIndex && audioIndex.voices.some(x => x.id === v) ? v : null; }
+function clipUrl(text, clear) {
+  const v = renderedVoice(); if (!v) return null;
+  const key = audioIndex.clips[text] || audioIndex.clips[toHira(text)];
+  return key ? `audio/${v}/${key}${clear ? '.c' : ''}.mp3` : null;
+}
+// Clips are read from the audio cache, or fetched and stored there, and played as blobs.
+const blobUrls = new Map();
+async function clipBlobUrl(url) {
+  if (blobUrls.has(url)) return blobUrls.get(url);
+  let cache = null, res = null;
+  try { cache = await caches.open(AUDIO_CACHE); res = await cache.match(url); } catch {}
+  if (!res) { res = await fetch(url); if (!res.ok) throw new Error('clip'); if (cache) cache.put(url, res.clone()).catch(() => {}); }
+  const u = URL.createObjectURL(await res.blob()); blobUrls.set(url, u); return u;
+}
+function playUrl(src, rate, token) {
+  return new Promise((res, rej) => {
+    if (token !== speakToken) return res();
+    playerDone = res;
+    player.onended = () => { if (playerDone === res) playerDone = null; res(); };
+    player.onerror = () => rej(new Error('audio'));
+    player.src = src; player.defaultPlaybackRate = rate; player.playbackRate = rate;
+    player.play().catch(e => { if (token === speakToken) rej(e); else res(); });
+  });
+}
+// The rate setting scales clips too. The clear clip is already slow, so it plays as rendered at the default 0.9.
+const clipRate = clear => clear ? clamp(state.settings.rate / 0.9, 0.6, 1.3) : clamp(state.settings.rate, 0.5, 1.3);
+function deviceSpeak(text, rate) { if ('speechSynthesis' in window) speechSynthesis.speak(utter(text, rate)); }
 function speak(text, slow = false) {
-  if (!('speechSynthesis' in window)) return;
-  speakToken++; speechSynthesis.cancel();
-  speechSynthesis.speak(utter(text, slow ? Math.max(0.5, state.settings.rate * 0.6) : state.settings.rate));
+  stopAudio(); const token = speakToken;
+  const device = () => { if (token === speakToken) deviceSpeak(text, slow ? Math.max(0.5, state.settings.rate * 0.6) : state.settings.rate); };
+  const url = clipUrl(text, slow);
+  if (!url) return device();
+  clipBlobUrl(url).then(src => playUrl(src, clipRate(slow), token)).catch(device);
 }
 // Mora by mora, with a gap between each and a longer gap between words, then the whole phrase slowly.
 function speakSyllables(card) {
-  if (!('speechSynthesis' in window)) return;
-  const token = ++speakToken; speechSynthesis.cancel();
+  stopAudio(); const token = speakToken;
   const words = (card.kana || romajiToKana(card.romaji)).split(' ').filter(Boolean);
   const steps = [];
   words.forEach((w, wi) => { splitMorae(w).forEach(m => steps.push({ text: m, gap: 160 })); if (wi < words.length - 1) steps[steps.length - 1].gap = 450; });
   steps[steps.length - 1].gap = 700;
-  steps.push({ text: card.ja, gap: 0, rate: Math.max(0.5, state.settings.rate * 0.7) });
-  let i = 0;
-  const next = () => {
-    if (token !== speakToken || i >= steps.length) return;
-    const st = steps[i++], u = utter(st.text, st.rate || 0.85);
-    u.onend = () => setTimeout(next, st.gap); u.onerror = () => setTimeout(next, st.gap);
-    speechSynthesis.speak(u);
+  steps.push({ text: card.ja, gap: 0, whole: true });
+  const device = () => {
+    if (!('speechSynthesis' in window)) return;
+    let i = 0;
+    const next = () => {
+      if (token !== speakToken || i >= steps.length) return;
+      const st = steps[i++], u = utter(st.text, st.whole ? Math.max(0.5, state.settings.rate * 0.7) : 0.85);
+      u.onend = () => setTimeout(next, st.gap); u.onerror = () => setTimeout(next, st.gap);
+      speechSynthesis.speak(u);
+    };
+    next();
   };
-  next();
+  const urls = steps.map(st => clipUrl(st.text, true));
+  if (!urls.every(Boolean)) return device();
+  // Clips carry their own short silence at each end, so the gaps between them are shorter.
+  Promise.all(urls.map(clipBlobUrl)).then(async srcs => {
+    for (let i = 0; i < srcs.length && token === speakToken; i++) {
+      await playUrl(srcs[i], steps[i].whole ? clipRate(true) : 1, token);
+      if (token === speakToken) await wait(Math.max(40, steps[i].gap - 120));
+    }
+  }).catch(() => { if (token === speakToken) device(); });
+}
+
+/* ---------- rendered voices: index and offline copy ---------- */
+async function loadAudioIndex() {
+  try { const r = await fetch('audio/index.json'); if (r.ok) audioIndex = await r.json(); } catch {}
+}
+// Store every clip of the picked voice so it plays offline. Clips already stored are skipped.
+let precacheRun = 0;
+async function precacheVoice(onProgress) {
+  const v = renderedVoice(), run = ++precacheRun;
+  if (!v || !('caches' in window)) return;
+  for (const k of await caches.keys()) if (k.startsWith('hanasu-audio-') && k !== AUDIO_CACHE) caches.delete(k);
+  const cache = await caches.open(AUDIO_CACHE);
+  const have = new Set((await cache.keys()).map(r => new URL(r.url).pathname));
+  const urls = [...new Set(Object.values(audioIndex.clips))].flatMap(k => [`audio/${v}/${k}.mp3`, `audio/${v}/${k}.c.mp3`]);
+  const todo = urls.filter(u => !have.has(new URL(u, location.href).pathname));
+  let done = urls.length - todo.length, failed = 0;
+  const report = () => { if (onProgress && run === precacheRun) onProgress(done, urls.length, failed, todo.length === 0); };
+  report();
+  const worker = async () => {
+    while (todo.length && run === precacheRun) {
+      const u = todo.pop();
+      try { const r = await fetch(u); if (!r.ok) throw new Error('clip'); await cache.put(u, r); done++; } catch { failed++; }
+      report();
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
 }
 
 // A Play / Slow / Syllables row for any Japanese text. Pass a card (romaji or kana) to enable Syllables.
@@ -329,7 +420,7 @@ function renderMorae(container, card) {
 const view = document.getElementById('view');
 function tpl(id) { return document.getElementById(id).content.firstElementChild.cloneNode(true); }
 function render(node, nav) {
-  speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  stopAudio();
   view.replaceChildren(node);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.nav === nav));
   window.scrollTo(0, 0);
@@ -556,9 +647,21 @@ function showSettings() {
     const sh = n.querySelector('[data-sync-share]'); sh.hidden = !navigator.share;
     sh.onclick = () => navigator.share({ title: 'Hanasu Cards sync', url: link }).catch(() => {});
   };
-  n.querySelector('[data-voice-info]').textContent = 'speechSynthesis' in window
-    ? (jaVoice ? `Japanese voice: ${jaVoice.name}` : 'No Japanese voice found on this device. Audio prompts will be silent.')
-    : 'This browser has no speech synthesis.';
+  // voice picker: rendered voices from audio/index.json, plus the device's own voice
+  const vsel = n.querySelector('[data-voice]'), vstat = n.querySelector('[data-voice-status]');
+  const deviceName = 'speechSynthesis' in window ? (jaVoice ? jaVoice.name : 'none found') : 'not supported';
+  vsel.replaceChildren(...(audioIndex ? audioIndex.voices : []).map(v => el(`<option value="${esc(v.id)}">${esc(v.name)}</option>`)), el(`<option value="device">This device's voice (${esc(deviceName)})</option>`));
+  vsel.value = renderedVoice() || 'device';
+  const voiceStatus = () => {
+    if (!renderedVoice()) { vstat.textContent = jaVoice || !('speechSynthesis' in window) ? '' : 'No Japanese voice found on this device. Audio will be silent.'; return; }
+    precacheVoice((done, total, failed, finished) => {
+      vstat.textContent = !finished ? `Saving this voice for offline use: ${done} of ${total} clips.`
+        : failed ? `${done} of ${total} clips saved for offline use. The rest will be fetched when played.` : 'Saved for offline use.';
+    });
+  };
+  vsel.onchange = () => { state.settings.voice = vsel.value; saveSettings(); precacheRun++; voiceStatus(); speak('こんにちは'); };
+  voiceStatus();
+  n.querySelector('[data-voice-info]').textContent = audioIndex ? 'Voice credits: ' + audioIndex.voices.map(v => v.credit).join(', ') + '. Anything without a recorded clip is read by this device\'s voice.' : '';
   render(n, 'settings');
 }
 
@@ -579,4 +682,4 @@ async function handleSyncHash() {
   render(n, 'settings'); return true;
 }
 window.addEventListener('hashchange', () => { if (state.decks.length) handleSyncHash(); });
-loadDecks().then(async () => { if (!(await handleSyncHash())) showHome(); }).catch(err => { view.innerHTML = `<p>Could not load decks: ${esc(err.message)}. Serve this folder over http (e.g. <code>python3 -m http.server</code>); file:// blocks fetch.</p>`; });
+Promise.all([loadDecks(), loadAudioIndex()]).then(async () => { if (!(await handleSyncHash())) showHome(); setTimeout(() => precacheVoice().catch(() => {}), 4000); }).catch(err => { view.innerHTML = `<p>Could not load decks: ${esc(err.message)}. Serve this folder over http (e.g. <code>python3 -m http.server</code>); file:// blocks fetch.</p>`; });
