@@ -1,6 +1,6 @@
 /* Hanasu Cards service worker: network first, cache fallback, so the app works offline after one online visit. */
-const CACHE = 'hanasu-v6';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'lessons.js', 'kana.js', 'kanji-data.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png', 'icon-512.png', 'icon-192.png', 'icon-32.png', 'favicon.ico', 'decks/index.json', 'audio/index.json'];
+const CACHE = 'hanasu-v7';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'lessons.js', 'strokes.js', 'kana.js', 'kanji-data.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png', 'icon-512.png', 'icon-192.png', 'icon-32.png', 'favicon.ico', 'decks/index.json', 'audio/index.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

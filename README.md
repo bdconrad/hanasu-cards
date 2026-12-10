@@ -42,6 +42,12 @@ Every card has a `level`: 1 for single words and one or two word phrases, 2 for 
 
 `lessons.js` holds a `LESSONS` array. Each lesson has `title`, `summary` and `blocks`. Block types: `{h}` heading, `{p}` paragraph, `{frame, gloss}` a sentence pattern, `{head, table}` a grid, `{ex: [[ja, romaji, en, note]]}` examples, `{trap}` an English habit that does not carry over, `{say: [[en, ja, romaji]]}` say-it-first prompts with the answer folded away. In text, `{romaji}` marks romaji so the macron setting applies and `**bold**` marks emphasis. Lessons are text only: no clips are rendered for them.
 
+## Stroke order
+
+The Characters pad shows each character's strokes as a faint numbered guide, and Stroke order draws them one at a time. The data is `strokes.js`, built from [KanjiVG](https://kanjivg.tagaini.net) (copyright Ulrich Apel) and used under the [Creative Commons Attribution-Share Alike 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. `strokes.js` is under that same licence; the rest of the repo is not affected. It holds every kana and every kanji in `kanji-data.js`. To rebuild after adding a kanji, unpack the "main" zip from the KanjiVG releases page and run:
+
+    python3 tools/build-strokes.py /path/to/kanjivg/kanji
+
 ## Decks
 
 Plain JSON in `decks/`. List files in `decks/index.json`. Card fields:

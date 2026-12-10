@@ -1,6 +1,6 @@
 # Hanasu Cards
 
-Speaking-first Japanese flash cards for Ben and friends. Static site: `index.html`, `styles.css`, `app.js`, `lessons.js`, `kana.js`, `kanji-data.js`, `decks/*.json`, `audio/` (rendered voice clips). No build step, no dependencies, no framework.
+Speaking-first Japanese flash cards for Ben and friends. Static site: `index.html`, `styles.css`, `app.js`, `lessons.js`, `strokes.js`, `kana.js`, `kanji-data.js`, `decks/*.json`, `audio/` (rendered voice clips). No build step, no dependencies, no framework.
 
 ## Run
 
@@ -11,7 +11,7 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 ## Design rules (do not undo these)
 
 - Two halves. Study teaches (lessons, and flash cards with English, Japanese, romaji and tip all on one side, no flipping). Review tests. Study is never graded and writes no progress. The rules below about production and confidence are Review's.
-- Study, Characters is a tracing pad (glyph left, canvas right, optional faint guide). It was added for a friend who is learning to write. It keeps no ink and no score, and the Kana tab is not to be changed for it.
+- Study, Characters is a tracing pad (glyph left, canvas right, optional faint guide). It was added for a friend who is learning to write. It keeps no ink and no score, and the Kana tab is not to be changed for it. Stroke order comes from `strokes.js`, which is generated: run `tools/build-strokes.py` (see README, Stroke order) after `kanji-data.js` gains a kanji, never edit it by hand.
 - Lessons (`lessons.js`) are text only for now: no audio, no rendered clips. Ben is wary of clip bloat. Lesson examples are not deck cards.
 - Group mode was removed on purpose (no use found). Do not bring it back.
 - Production only in Review. Typed romaji, never multiple choice or word banks. The one exception is kana Hear mode, where distractors come from the same row or column.
@@ -38,7 +38,7 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 
 ## Public repo
 
-The repo is public. Do not mention other products or apps by name in text, comments, or commits. One exception: the voice credit lines (`VOICEVOX:<name>`) are a condition of the voices' terms and must stay in Settings and the README.
+The repo is public. Do not mention other products or apps by name in text, comments, or commits. Two exceptions, both licence conditions that must stay in Settings and the README: the voice credit lines (`VOICEVOX:<name>`), and the KanjiVG credit for the stroke order data. `strokes.js` is under CC BY-SA 3.0 and keeps its header.
 
 ## Verify
 

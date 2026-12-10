@@ -568,7 +568,7 @@ function showLearn(tab) {
     body.append(grid, el('<h2>Level</h2>'), levels, mix, go);
   } else if (learnPrefs.tab === 'chars') {
     const P = learnPrefs; P.charScript = P.charScript || 'hira'; P.charGroups = P.charGroups || ['basic'];
-    body.append(el('<p class="muted">The character on the left, a box to write in on the right. Trace over the faint guide, then turn the guide off and write it from memory. Nothing is graded here.</p>'));
+    body.append(el('<p class="muted">The character on the left, a box to write in on the right. Watch the stroke order, trace over the faint guide, then turn the guide off and write it from memory. Nothing is graded here.</p>'));
     const form = el(`<form>
       <fieldset class="confidence"><legend>Script</legend>${[['hira', 'Hiragana'], ['kata', 'Katakana'], ['kanji', 'Kanji']].map(([v, l]) => `<label><input type="radio" name="s" value="${v}" ${P.charScript === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</fieldset>
       <fieldset class="confidence" data-groups><legend>Groups</legend>${Object.keys(KANA_ROWS).map(g => `<label><input type="checkbox" name="g" value="${g}" ${P.charGroups.includes(g) ? 'checked' : ''}><span>${GROUP_NAMES[g]}</span></label>`).join('')}</fieldset>
@@ -615,26 +615,34 @@ function flashCard() {
   if (state.settings.autoplay) speak(card.ja);
 }
 // Character study: the glyph on the left, a pad on the right to trace or write it. Ink is never saved or judged.
+// Stroke paths come from strokes.js (109 x 109 box per glyph). A two-kana combination sits side by side.
+function strokeSvg(text, cls) {
+  const glyphs = [...text]; if (!glyphs.every(g => STROKES[g])) return null;
+  const w = 109 * glyphs.length, pad = (w - 109) / 2; let n = 0;
+  const body = glyphs.map((g, gi) => `<g transform="translate(${gi * 109} 0)">${STROKES[g].map(([d, x, y]) => `<path d="${d}"/><text x="${x}" y="${y}">${++n}</text>`).join('')}</g>`).join('');
+  return el(`<svg class="${cls}" viewBox="0 ${-pad} ${w} ${w}" aria-hidden="true">${body}</svg>`);
+}
 function charCard() {
-  const s = state.chars, it = s.list[s.i], kana = it.g.length > 1 || !KANJI[it.g];
+  const s = state.chars, it = s.list[s.i];
+  const count = [...it.g].every(g => STROKES[g]) ? [...it.g].reduce((t, g) => t + STROKES[g].length, 0) : 0;
   const n = el(`<section class="panel study">
     <div class="progressbar"><div style="width:${Math.round(100 * (s.i + 1) / s.list.length)}%"></div></div>
     <div class="study-meta"><span>${s.i + 1} of ${s.list.length}</span><span>Characters</span></div>
     <div class="card trace">
-      <div class="trace-info"><div class="trace-glyph">${esc(it.g)}</div><div class="trace-sub">${esc(kana ? it.sub : it.sub)}</div>${it.more ? `<div class="muted small">${esc(fmtRomaji(it.more))}</div>` : ''}<div data-audio></div></div>
-      <div class="trace-side">
-        <div class="trace-pad"><div class="trace-guide" aria-hidden="true">${esc(it.g)}</div><canvas aria-label="Writing box for ${esc(it.g)}"></canvas></div>
-        <div class="row"><button type="button" data-clear>Clear</button><label class="field check"><input type="checkbox" data-guide ${learnPrefs.guide === false ? '' : 'checked'}><span>Guide</span></label></div>
-      </div>
+      <div class="trace-info"><div class="trace-glyph">${esc(it.g)}</div><div class="trace-sub">${esc(it.sub)}</div>${it.more ? `<div class="muted small">${esc(fmtRomaji(it.more))}</div>` : ''}${count ? `<div class="muted small">${count} stroke${count > 1 ? 's' : ''}</div>` : ''}<div data-audio></div></div>
+      <div class="trace-pad"><div class="trace-guide" aria-hidden="true">${esc(it.g)}</div><canvas aria-label="Writing box for ${esc(it.g)}"></canvas></div>
+      <div class="row trace-tools"><button type="button" data-clear>Clear</button><button type="button" data-order ${count ? '' : 'hidden'}>▶ Stroke order</button><label class="field check"><input type="checkbox" data-guide ${learnPrefs.guide === false ? '' : 'checked'}><span>Guide</span></label></div>
       <div class="pager"><button type="button" data-prev>← Back</button><button type="button" class="primary" data-next></button></div>
     </div>
     <button class="link" data-done>Back to Study</button></section>`);
-  const q = x => n.querySelector(x), pad = q('.trace-pad'), cv = q('canvas'), guide = q('.trace-guide'), ctx = cv.getContext('2d');
+  const q = x => n.querySelector(x), pad = q('.trace-pad'), cv = q('canvas'), ctx = cv.getContext('2d');
+  let guide = q('.trace-guide');
+  const svg = strokeSvg(it.g, 'trace-guide strokes'); if (svg) { guide.replaceWith(svg); guide = svg; }
   q('[data-audio]').append(audioButtons(it.g));
   const size = () => {
     const w = pad.clientWidth, dpr = window.devicePixelRatio || 1; if (!w) return;
     cv.width = cv.height = Math.round(w * dpr);
-    guide.style.fontSize = Math.round(w * (it.g.length > 1 ? 0.44 : 0.74)) + 'px';
+    if (!svg) guide.style.fontSize = Math.round(w * (it.g.length > 1 ? 0.44 : 0.74)) + 'px';
     Object.assign(ctx, { lineWidth: Math.max(3, w / 26) * dpr, lineCap: 'round', lineJoin: 'round', strokeStyle: getComputedStyle(pad).color });
   };
   const at = ev => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k]; };
@@ -642,14 +650,30 @@ function charCard() {
   cv.onpointerdown = ev => { ev.preventDefault(); cv.setPointerCapture(ev.pointerId); last = at(ev); ctx.beginPath(); ctx.arc(last[0], last[1], ctx.lineWidth / 2, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); };
   cv.onpointermove = ev => { if (!last) return; const p = at(ev); ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); last = p; };
   cv.onpointerup = cv.onpointercancel = () => { last = null; };
-  q('[data-clear]').onclick = () => ctx.clearRect(0, 0, cv.width, cv.height);
-  const gbox = q('[data-guide]'); guide.hidden = !gbox.checked;
-  gbox.onchange = () => { learnPrefs.guide = gbox.checked; save('hanasu.learn.v1', learnPrefs); guide.hidden = !gbox.checked; };
-  const go = d => { const j = s.i + d; if (j < 0) return; if (j >= s.list.length) return showLearn('chars'); s.i = j; charCard(); };
+  // Stroke order: draw each stroke in turn over the guide, then clear the demonstration.
+  let run = 0;
+  const stopOrder = () => { run++; pad.querySelectorAll('.trace-demo').forEach(x => x.remove()); };
+  q('[data-order]').onclick = async () => {
+    stopOrder(); const mine = run, demo = strokeSvg(it.g, 'trace-demo'); pad.insertBefore(demo, cv);
+    const paths = [...demo.querySelectorAll('path')], still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    paths.forEach(p => { const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; });
+    for (const p of paths) {
+      if (mine !== run) return;
+      const len = p.getTotalLength(); p.nextElementSibling.style.opacity = 1;
+      if (still) p.style.strokeDashoffset = 0;
+      else { await p.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 220 + len * 9, easing: 'ease-in-out' }).finished.catch(() => {}); p.style.strokeDashoffset = 0; }
+      await wait(still ? 500 : 180);
+    }
+    await wait(1400); if (mine === run) stopOrder();
+  };
+  q('[data-clear]').onclick = () => { stopOrder(); ctx.clearRect(0, 0, cv.width, cv.height); };
+  const gbox = q('[data-guide]'); guide.toggleAttribute('hidden', !gbox.checked);
+  gbox.onchange = () => { learnPrefs.guide = gbox.checked; save('hanasu.learn.v1', learnPrefs); guide.toggleAttribute('hidden', !gbox.checked); };
+  const go = d => { const j = s.i + d; if (j < 0) return; stopOrder(); if (j >= s.list.length) return showLearn('chars'); s.i = j; charCard(); };
   const prev = q('[data-prev]'), next = q('[data-next]');
   prev.disabled = s.i === 0; prev.onclick = () => go(-1);
   next.textContent = s.i === s.list.length - 1 ? 'Done' : 'Next'; next.onclick = () => go(1);
-  q('[data-done]').onclick = () => showLearn('chars');
+  q('[data-done]').onclick = () => { stopOrder(); showLearn('chars'); };
   render(n, 'learn'); size();
 }
 // Lesson text marks romaji as {romaji} so the macron setting applies, and **bold** for the part a line is about.
@@ -737,6 +761,7 @@ function showSettings() {
   vsel.onchange = () => { state.settings.voice = vsel.value; saveSettings(); precacheRun++; voiceStatus(); speak('こんにちは'); };
   voiceStatus();
   n.querySelector('[data-voice-info]').textContent = audioIndex ? 'Voice credits: ' + audioIndex.voices.map(v => v.credit).join(', ') + '. Anything without a recorded clip is read by this device\'s voice.' : '';
+  n.querySelector('[data-stroke-info]').innerHTML = 'Stroke order data: <a href="https://kanjivg.tagaini.net" rel="noopener">KanjiVG</a>, © Ulrich Apel, used under <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="noopener">CC BY-SA 3.0</a>.';
   render(n, 'settings');
 }
 
