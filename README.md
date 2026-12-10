@@ -8,9 +8,11 @@ Static site. Serve the folder over http (fetch of the deck JSON is blocked on fi
 
     python3 -m http.server 8787
 
-Then open http://localhost:8787. Speak or Listen runs every card in the selected decks at the chosen level, shuffled and interleaved, with the ones you missed last time first. Results live in the browser's localStorage. Export and import them from Settings.
+Then open http://localhost:8787.
 
-## Why it is shaped this way
+Two halves. **Study** teaches: short text lessons on how Japanese is put together (`lessons.js`), flash cards that show English, Japanese, romaji and the tip on one side with audio, and a Characters pad for tracing kana and kanji (the character on the left, a writing box with a faint guide on the right). Nothing in Study is graded or recorded. **Review** tests: Speak or Listen runs every card in the selected decks at the chosen level, shuffled and interleaved, with the ones you missed last time first. Results live in the browser's localStorage. Export and import them from Settings.
+
+## Why Review is shaped this way
 
 - Typed romaji production only. No multiple choice, no word bank, nothing to eliminate.
 - You rate your confidence before the check. "Sure" and wrong is tracked as an overconfident miss and spaced harder.
@@ -19,7 +21,6 @@ Then open http://localhost:8787. Speak or Listen runs every card in the selected
 - Near misses count as wrong.
 - No spaced-repetition scheduling. Every session is the whole selection; start one whenever you like.
 - Listen mode plays Japanese audio with no text. Play, Slow, and Syllables (one mora at a time, then the whole phrase slowly).
-- Group mode makes one phone the host. Everyone answers out loud, host grades.
 
 ## Offline and home screen
 
@@ -35,7 +36,11 @@ The Kana tab has hiragana and katakana charts (basic, dakuten, combinations) wit
 
 ## Levels
 
-Every card has a `level`: 1 for single words and one or two word phrases, 2 for short phrases, 3 for full sentences. The Level picker on Study and Group includes everything at or below the chosen level. A card without a level is bucketed by word count.
+Every card has a `level`: 1 for single words and one or two word phrases, 2 for short phrases, 3 for full sentences. The Level picker on Review and on Study's flash cards includes everything at or below the chosen level. A card without a level is bucketed by word count.
+
+## Lessons
+
+`lessons.js` holds a `LESSONS` array. Each lesson has `title`, `summary` and `blocks`. Block types: `{h}` heading, `{p}` paragraph, `{frame, gloss}` a sentence pattern, `{head, table}` a grid, `{ex: [[ja, romaji, en, note]]}` examples, `{trap}` an English habit that does not carry over, `{say: [[en, ja, romaji]]}` say-it-first prompts with the answer folded away. In text, `{romaji}` marks romaji so the macron setting applies and `**bold**` marks emphasis. Lessons are text only: no clips are rendered for them.
 
 ## Decks
 

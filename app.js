@@ -1,10 +1,10 @@
 /* Hanasu Cards: speaking-first Japanese flash cards.
-   Design rules baked in:
+   Study teaches (lessons, flash cards with everything shown). Review tests, with these rules baked in:
    - Production only (typed romaji), never multiple choice.
    - Confidence must be committed before the reveal.
    - Cards are interleaved across decks.
    - A random example sentence is shown on reveal so you learn the word, not the sentence.
-   - SM-2 style spacing; "sure" + wrong is tracked as an overconfident miss and punished. */
+   - No scheduling. "Sure" + wrong is tracked as an overconfident miss. */
 
 const LS_PROGRESS = 'hanasu.progress.v1';
 const LS_SETTINGS = 'hanasu.settings.v1';
@@ -17,7 +17,8 @@ const state = {
   settings: Object.assign({ rate: 0.9, autoplay: true, level: 1, macron: false, voice: 'metan' }, load(LS_SETTINGS, {})),
   selected: new Set(load(LS_SELECTED, [])),
   session: null,
-  group: null,
+  flash: null,
+  chars: null,
 };
 
 function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
@@ -427,7 +428,7 @@ function render(node, nav) {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-nav]'); if (!b) return;
-  ({ home: showHome, group: showGroup, browse: showBrowse, settings: showSettings, kana: () => showKana() })[b.dataset.nav]();
+  ({ learn: () => showLearn(), home: showHome, browse: showBrowse, settings: showSettings, kana: () => showKana() })[b.dataset.nav]();
 });
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
@@ -550,54 +551,128 @@ function showSummary() {
   render(n, 'home');
 }
 
-/* ---------- group ---------- */
-function showGroup() {
-  const n = tpl('t-group');
-  const ggrid = n.querySelector('[data-deck-grid]');
-  deckGrid(ggrid);
-  levelPicker(n.querySelector('[data-levels]'), () => deckGrid(ggrid));
-  const ta = n.querySelector('[data-players]'); ta.value = (state.group && state.group.playerNames) ? state.group.playerNames.join('\n') : '';
-  n.querySelector('[data-group-form]').onsubmit = ev => {
-    ev.preventDefault();
-    const names = ta.value.split('\n').map(x => x.trim()).filter(Boolean);
-    if (!names.length) { ta.focus(); return; }
-    const dir = n.querySelector('input[name=gdir]:checked').value;
-    const cards = interleave(selectedCards()); if (!cards.length) return;
-    state.group = { playerNames: names, dir, cards, i: 0, score: Object.fromEntries(names.map(x => [x, { ok: 0, bad: 0 }])) };
-    groupCard();
-  };
-  render(n, 'group');
+/* ---------- study: lessons and flash cards (input only, nothing here is graded or recorded) ---------- */
+const learnPrefs = Object.assign({ tab: 'lessons' }, load('hanasu.learn.v1', {}));
+function showLearn(tab) {
+  if (tab) { learnPrefs.tab = tab; save('hanasu.learn.v1', learnPrefs); }
+  const n = tpl('t-learn'), body = n.querySelector('[data-learn-body]');
+  n.querySelectorAll('[data-ltab]').forEach(b => { b.classList.toggle('on', b.dataset.ltab === learnPrefs.tab); b.onclick = () => showLearn(b.dataset.ltab); });
+  if (learnPrefs.tab === 'cards') {
+    body.append(el('<p class="muted">Everything on one side: English, Japanese, romaji and how it works. Read it, hear it, say it. Nothing is graded here.</p>'));
+    const grid = el('<div class="deck-grid"></div>'), levels = el('<div class="levels"></div>'), go = el('<button class="primary" type="button"></button>');
+    const refresh = () => { const c = selectedCards().length; go.textContent = c ? `Start, ${c} cards` : 'Pick a deck'; go.disabled = !c; };
+    deckGrid(grid, refresh); levelPicker(levels, () => { deckGrid(grid, refresh); refresh(); }); refresh();
+    const mix = el(`<label class="field check"><input type="checkbox" ${learnPrefs.shuffle ? 'checked' : ''}><span>Shuffle. Off keeps each deck in its own order.</span></label>`);
+    mix.querySelector('input').onchange = ev => { learnPrefs.shuffle = ev.target.checked; save('hanasu.learn.v1', learnPrefs); };
+    go.onclick = () => { const cards = selectedCards(); state.flash = { cards: learnPrefs.shuffle ? shuffle(cards) : cards, i: 0 }; flashCard(); };
+    body.append(grid, el('<h2>Level</h2>'), levels, mix, go);
+  } else if (learnPrefs.tab === 'chars') {
+    const P = learnPrefs; P.charScript = P.charScript || 'hira'; P.charGroups = P.charGroups || ['basic'];
+    body.append(el('<p class="muted">The character on the left, a box to write in on the right. Trace over the faint guide, then turn the guide off and write it from memory. Nothing is graded here.</p>'));
+    const form = el(`<form>
+      <fieldset class="confidence"><legend>Script</legend>${[['hira', 'Hiragana'], ['kata', 'Katakana'], ['kanji', 'Kanji']].map(([v, l]) => `<label><input type="radio" name="s" value="${v}" ${P.charScript === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</fieldset>
+      <fieldset class="confidence" data-groups><legend>Groups</legend>${Object.keys(KANA_ROWS).map(g => `<label><input type="checkbox" name="g" value="${g}" ${P.charGroups.includes(g) ? 'checked' : ''}><span>${GROUP_NAMES[g]}</span></label>`).join('')}</fieldset>
+      <label class="field check"><input type="checkbox" name="mix" ${P.charShuffle ? 'checked' : ''}><span>Shuffle. Off keeps chart order.</span></label>
+      <button class="primary" type="submit"></button></form>`);
+    const items = () => {
+      if (P.charScript === 'kanji') { const used = new Set(state.decks.flatMap(d => d.cards).flatMap(c => c.ja.match(/[一-鿿]/g) || [])); return Object.keys(KANJI).filter(k => used.has(k)).map(k => ({ g: k, sub: KANJI[k][0], more: [KANJI[k][1], KANJI[k][2]].filter(Boolean).join(' · ') })); }
+      return KANA_CELLS.filter(c => P.charGroups.includes(c.group)).map(c => ({ g: P.charScript === 'kata' ? c.kata : c.hira, sub: c.romaji }));
+    };
+    const sync = () => {
+      P.charScript = form.s.value; P.charGroups = [...form.querySelectorAll('[name=g]:checked')].map(i => i.value); P.charShuffle = form.mix.checked; save('hanasu.learn.v1', P);
+      form.querySelector('[data-groups]').hidden = P.charScript === 'kanji';
+      const c = items().length, go = form.querySelector('.primary'); go.textContent = c ? `Start, ${c} characters` : 'Pick a group'; go.disabled = !c;
+    };
+    form.onchange = sync; sync();
+    form.onsubmit = ev => { ev.preventDefault(); const list = items(); state.chars = { list: P.charShuffle ? shuffle(list) : list, i: 0 }; charCard(); };
+    body.append(form);
+  } else {
+    body.append(el('<p class="muted">Short lessons on how Japanese is put together. Read one, say the examples out loud, then try the prompts at the end.</p>'));
+    const list = el('<div class="modes"></div>');
+    LESSONS.forEach((L, i) => { const b = el(`<button class="mode" type="button"><strong>${i + 1}. ${esc(L.title)}</strong><span>${esc(L.summary)}</span></button>`); b.onclick = () => showLesson(i); list.append(b); });
+    body.append(list);
+  }
+  render(n, 'learn');
 }
-function groupCard() {
-  const g = state.group;
-  if (g.i >= g.cards.length) { g.i = 0; shuffle(g.cards); }
-  const card = g.cards[g.i], n = tpl('t-group-play'), q = s => n.querySelector(s);
-  q('[data-counter]').textContent = `Card ${g.i + 1} of ${g.cards.length}`;
-  const prompt = q('[data-prompt]');
-  if (g.dir === 'speak') prompt.innerHTML = `${esc(card.en)}<span class="hint">Host reads this aloud. Everyone says it in Japanese.</span>`;
-  else { prompt.innerHTML = `<span class="hint">Host plays the audio. Everyone says what it means.</span>`; q('[data-audio-row]').hidden = false; }
-  n.querySelectorAll('[data-play]').forEach(b => b.onclick = () => speak(card.ja));
-  n.querySelectorAll('[data-play-slow]').forEach(b => b.onclick = () => speak(card.ja, true));
-  n.querySelectorAll('[data-play-syl]').forEach(b => b.onclick = () => speakSyllables(card));
-  const marks = {};
-  q('[data-reveal]').onclick = ev => {
-    ev.target.hidden = true; q('[data-result]').hidden = false;
-    q('[data-ja]').textContent = card.ja; q('[data-romaji]').textContent = fmtRomaji(card.romaji); q('[data-en]').textContent = card.en; q('[data-notes]').textContent = card.notes || '';
-    q('[data-tip]').hidden = !card.tip; q('[data-tip-text]').textContent = card.tip || '';
-    renderMorae(q('[data-morae]'), card);
-    if (g.dir === 'speak' && state.settings.autoplay) speak(card.ja);
-    q('[data-players]').replaceChildren(...g.playerNames.map(name => {
-      const p = el(`<div class="player"><span class="name">${esc(name)}</span><span class="grade"><button class="ok" aria-label="${esc(name)} correct">✓</button><button class="bad" aria-label="${esc(name)} wrong">✗</button></span></div>`);
-      p.querySelectorAll('button').forEach(b => b.onclick = () => { marks[name] = b.classList.contains('ok'); p.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
-      return p;
-    }));
+function flashCard() {
+  const f = state.flash, card = f.cards[f.i], n = tpl('t-flash'), q = s => n.querySelector(s);
+  q('[data-bar]').style.width = Math.round(100 * (f.i + 1) / f.cards.length) + '%';
+  q('[data-counter]').textContent = `${f.i + 1} of ${f.cards.length}`;
+  q('[data-deck-name]').textContent = (state.decks.find(d => d.id === card.deckId) || {}).name || '';
+  q('[data-en]').textContent = card.en; q('[data-ja]').textContent = card.ja; q('[data-romaji]').textContent = fmtRomaji(card.romaji);
+  q('[data-notes]').textContent = card.notes || '';
+  q('[data-tip]').hidden = !card.tip; q('[data-tip-text]').textContent = card.tip || '';
+  renderMorae(q('[data-morae]'), card);
+  q('[data-examples]').innerHTML = (card.examples || []).map(ex => `<div class="example"><div class="ja">${esc(ex.ja)}</div><div class="romaji">${esc(fmtRomaji(ex.romaji))}</div><div class="en">${esc(ex.en)}</div></div>`).join('');
+  q('[data-audio]').append(audioButtons(card.ja, splitMorae((card.kana || romajiToKana(card.romaji)).replace(/ /g, '')).length > 1 ? card : null));
+  const go = d => { const j = f.i + d; if (j < 0) return; if (j >= f.cards.length) return showLearn('cards'); f.i = j; flashCard(); };
+  const prev = q('[data-prev]'), next = q('[data-next]');
+  prev.disabled = f.i === 0; prev.onclick = () => go(-1);
+  next.textContent = f.i === f.cards.length - 1 ? 'Done' : 'Next'; next.onclick = () => go(1);
+  q('[data-done]').onclick = () => showLearn('cards');
+  n.tabIndex = -1; n.onkeydown = ev => { if (ev.key === 'ArrowRight') go(1); else if (ev.key === 'ArrowLeft') go(-1); };
+  render(n, 'learn'); next.focus({ preventScroll: true });
+  if (state.settings.autoplay) speak(card.ja);
+}
+// Character study: the glyph on the left, a pad on the right to trace or write it. Ink is never saved or judged.
+function charCard() {
+  const s = state.chars, it = s.list[s.i], kana = it.g.length > 1 || !KANJI[it.g];
+  const n = el(`<section class="panel study">
+    <div class="progressbar"><div style="width:${Math.round(100 * (s.i + 1) / s.list.length)}%"></div></div>
+    <div class="study-meta"><span>${s.i + 1} of ${s.list.length}</span><span>Characters</span></div>
+    <div class="card trace">
+      <div class="trace-info"><div class="trace-glyph">${esc(it.g)}</div><div class="trace-sub">${esc(kana ? it.sub : it.sub)}</div>${it.more ? `<div class="muted small">${esc(fmtRomaji(it.more))}</div>` : ''}<div data-audio></div></div>
+      <div class="trace-side">
+        <div class="trace-pad"><div class="trace-guide" aria-hidden="true">${esc(it.g)}</div><canvas aria-label="Writing box for ${esc(it.g)}"></canvas></div>
+        <div class="row"><button type="button" data-clear>Clear</button><label class="field check"><input type="checkbox" data-guide ${learnPrefs.guide === false ? '' : 'checked'}><span>Guide</span></label></div>
+      </div>
+      <div class="pager"><button type="button" data-prev>← Back</button><button type="button" class="primary" data-next></button></div>
+    </div>
+    <button class="link" data-done>Back to Study</button></section>`);
+  const q = x => n.querySelector(x), pad = q('.trace-pad'), cv = q('canvas'), guide = q('.trace-guide'), ctx = cv.getContext('2d');
+  q('[data-audio]').append(audioButtons(it.g));
+  const size = () => {
+    const w = pad.clientWidth, dpr = window.devicePixelRatio || 1; if (!w) return;
+    cv.width = cv.height = Math.round(w * dpr);
+    guide.style.fontSize = Math.round(w * (it.g.length > 1 ? 0.44 : 0.74)) + 'px';
+    Object.assign(ctx, { lineWidth: Math.max(3, w / 26) * dpr, lineCap: 'round', lineJoin: 'round', strokeStyle: getComputedStyle(pad).color });
   };
-  q('[data-next]').onclick = () => {
-    for (const name of g.playerNames) if (name in marks) g.score[name][marks[name] ? 'ok' : 'bad']++;
-    g.i++; groupCard();
-  };
-  q('[data-scoreboard]').innerHTML = g.playerNames.map(nm => statBox(`${g.score[nm].ok}<span style="font-size:14px;color:var(--muted)">/${g.score[nm].ok + g.score[nm].bad}</span>`, esc(nm))).join('');
-  render(n, 'group');
+  const at = ev => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k]; };
+  let last = null;
+  cv.onpointerdown = ev => { ev.preventDefault(); cv.setPointerCapture(ev.pointerId); last = at(ev); ctx.beginPath(); ctx.arc(last[0], last[1], ctx.lineWidth / 2, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); };
+  cv.onpointermove = ev => { if (!last) return; const p = at(ev); ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); last = p; };
+  cv.onpointerup = cv.onpointercancel = () => { last = null; };
+  q('[data-clear]').onclick = () => ctx.clearRect(0, 0, cv.width, cv.height);
+  const gbox = q('[data-guide]'); guide.hidden = !gbox.checked;
+  gbox.onchange = () => { learnPrefs.guide = gbox.checked; save('hanasu.learn.v1', learnPrefs); guide.hidden = !gbox.checked; };
+  const go = d => { const j = s.i + d; if (j < 0) return; if (j >= s.list.length) return showLearn('chars'); s.i = j; charCard(); };
+  const prev = q('[data-prev]'), next = q('[data-next]');
+  prev.disabled = s.i === 0; prev.onclick = () => go(-1);
+  next.textContent = s.i === s.list.length - 1 ? 'Done' : 'Next'; next.onclick = () => go(1);
+  q('[data-done]').onclick = () => showLearn('chars');
+  render(n, 'learn'); size();
+}
+// Lesson text marks romaji as {romaji} so the macron setting applies, and **bold** for the part a line is about.
+function rich(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{(.+?)\}/g, (m, r) => `<span class="rj">${fmtRomaji(r)}</span>`); }
+function lessonBlock(b) {
+  if (b.h) return el(`<h2>${rich(b.h)}</h2>`);
+  if (b.p) return el(`<p>${rich(b.p)}</p>`);
+  if (b.frame) return el(`<div class="frame">${rich(b.frame)}${b.gloss ? `<small>${rich(b.gloss)}</small>` : ''}</div>`);
+  if (b.table) return el(`<div class="table-wrap"><table class="lesson-table">${b.head ? `<tr>${b.head.map(c => `<th>${rich(c)}</th>`).join('')}</tr>` : ''}${b.table.map(r => `<tr>${r.map(c => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</table></div>`);
+  if (b.ex) return el(`<div class="lesson-ex">${b.ex.map(([ja, r, en, note]) => `<div class="example"><div class="ja">${esc(ja)}</div><div class="romaji">${rich('{' + r + '}')}</div><div class="en">${rich(en)}</div>${note ? `<div class="note">${rich(note)}</div>` : ''}</div>`).join('')}</div>`);
+  if (b.trap) return el(`<div class="tip"><span class="tip-label">English habit to drop</span>${rich(b.trap)}</div>`);
+  if (b.say) return el(`<div class="lesson-say">${b.say.map(([en, ja, r]) => `<details class="explainer"><summary>${rich(en)}</summary><div class="explainer-body"><div class="ja">${esc(ja)}</div><div class="romaji">${rich('{' + r + '}')}</div></div></details>`).join('')}</div>`);
+  return el('<div></div>');
+}
+function showLesson(i) {
+  const L = LESSONS[i];
+  const n = el(`<section class="panel lesson"><div class="study-meta"><span>Lesson ${i + 1} of ${LESSONS.length}</span><span>Study</span></div><h1>${esc(L.title)}</h1><p class="muted">${esc(L.summary)}</p><div data-body></div><div class="pager"><button type="button" data-prev>← Back</button><button type="button" class="primary" data-next></button></div><button class="link" data-all>All lessons</button></section>`);
+  n.querySelector('[data-body]').append(...L.blocks.map(lessonBlock));
+  const prev = n.querySelector('[data-prev]'), next = n.querySelector('[data-next]');
+  prev.disabled = i === 0; prev.onclick = () => showLesson(i - 1);
+  next.textContent = i === LESSONS.length - 1 ? 'Done' : 'Next: ' + LESSONS[i + 1].title; next.onclick = () => i === LESSONS.length - 1 ? showLearn('lessons') : showLesson(i + 1);
+  n.querySelector('[data-all]').onclick = () => showLearn('lessons');
+  render(n, 'learn');
 }
 
 /* ---------- browse ---------- */
@@ -682,4 +757,4 @@ async function handleSyncHash() {
   render(n, 'settings'); return true;
 }
 window.addEventListener('hashchange', () => { if (state.decks.length) handleSyncHash(); });
-Promise.all([loadDecks(), loadAudioIndex()]).then(async () => { if (!(await handleSyncHash())) showHome(); setTimeout(() => precacheVoice().catch(() => {}), 4000); }).catch(err => { view.innerHTML = `<p>Could not load decks: ${esc(err.message)}. Serve this folder over http (e.g. <code>python3 -m http.server</code>); file:// blocks fetch.</p>`; });
+Promise.all([loadDecks(), loadAudioIndex()]).then(async () => { if (!(await handleSyncHash())) showLearn(); setTimeout(() => precacheVoice().catch(() => {}), 4000); }).catch(err => { view.innerHTML = `<p>Could not load decks: ${esc(err.message)}. Serve this folder over http (e.g. <code>python3 -m http.server</code>); file:// blocks fetch.</p>`; });

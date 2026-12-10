@@ -1,6 +1,6 @@
 # Hanasu Cards
 
-Speaking-first Japanese flash cards for Ben and friends. Static site: `index.html`, `styles.css`, `app.js`, `kana.js`, `kanji-data.js`, `decks/*.json`, `audio/` (rendered voice clips). No build step, no dependencies, no framework.
+Speaking-first Japanese flash cards for Ben and friends. Static site: `index.html`, `styles.css`, `app.js`, `lessons.js`, `kana.js`, `kanji-data.js`, `decks/*.json`, `audio/` (rendered voice clips). No build step, no dependencies, no framework.
 
 ## Run
 
@@ -10,7 +10,11 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 
 ## Design rules (do not undo these)
 
-- Production only. Typed romaji, never multiple choice or word banks. The one exception is kana Hear mode, where distractors come from the same row or column.
+- Two halves. Study teaches (lessons, and flash cards with English, Japanese, romaji and tip all on one side, no flipping). Review tests. Study is never graded and writes no progress. The rules below about production and confidence are Review's.
+- Study, Characters is a tracing pad (glyph left, canvas right, optional faint guide). It was added for a friend who is learning to write. It keeps no ink and no score, and the Kana tab is not to be changed for it.
+- Lessons (`lessons.js`) are text only for now: no audio, no rendered clips. Ben is wary of clip bloat. Lesson examples are not deck cards.
+- Group mode was removed on purpose (no use found). Do not bring it back.
+- Production only in Review. Typed romaji, never multiple choice or word banks. The one exception is kana Hear mode, where distractors come from the same row or column.
 - Confidence (Sure / Kinda / No idea) must be chosen before the check. "Sure" and wrong is logged as an overconfident miss.
 - Cards are interleaved across decks. A session is every selected card at the chosen level; there is no spaced-repetition scheduling. Ben removed it on purpose.
 - Romaji grading: spelling systems unify (Hepburn, Kunrei, macrons, ou/oo, wo/o, final nn). Vowel length is forgiven both ways and the verdict says "read as X". Everything else is strict, including a dropped n. Near misses count as wrong.

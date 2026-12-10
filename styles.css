@@ -115,16 +115,6 @@ nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:fo
 .example .ja { font-size: 18px; font-weight: 500; }
 .example .romaji, .example .en { font-size: 14px; }
 
-.players { display: grid; gap: 8px; margin: 14px 0 4px; }
-.player { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.player .name { font-weight: 600; }
-.player .grade { display: flex; gap: 6px; }
-.player .grade button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; width: 44px; height: 40px; font-size: 18px; }
-.player .grade button.ok.on { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
-.player .grade button.bad.on { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
-.scoreboard { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
-.scoreboard .stat { flex: 1; min-width: 100px; }
-
 .missed { margin: 12px 0; display: grid; gap: 6px; }
 .missed .item { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .missed .item .ja { font-family: var(--font-ja); font-weight: 600; }
@@ -228,3 +218,42 @@ nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:fo
 .qr { background: #fff; padding: 12px; border-radius: 12px; display: inline-block; }
 .qr:empty { display: none; }
 .qr img, .qr canvas { display: block; }
+
+/* study: flash cards and lessons */
+.flash .en-big { font-size: 22px; font-weight: 600; margin-bottom: 10px; }
+.flash .example { margin-top: 10px; }
+.pager { display: flex; gap: 8px; margin-top: 12px; }
+.pager button { margin-top: 0; }
+.pager [data-prev] { flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.pager [data-prev]:hover:not(:disabled) { border-color: var(--accent); }
+.pager [data-prev]:disabled { opacity: .45; cursor: not-allowed; }
+.lesson p { margin: 10px 0; }
+.lesson .rj, .modes .rj { font-style: italic; }
+.lesson td .rj, .lesson .frame .rj, .lesson .romaji .rj { font-style: normal; }
+.frame { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px 14px; margin: 12px 0; font-size: 19px; font-weight: 600; }
+.frame small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.table-wrap { overflow-x: auto; margin: 12px 0; }
+.lesson-table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.lesson-table th, .lesson-table td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.lesson-table th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+.lesson-ex .example { margin-top: 8px; }
+.lesson-ex .example .ja, .lesson-say .ja { font-family: var(--font-ja); font-size: 18px; font-weight: 500; }
+.lesson-ex .note { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.lesson-say .explainer { margin: 6px 0; }
+.lesson-say .romaji { color: var(--muted); }
+.lesson .tip { margin: 12px 0; }
+
+/* study: character tracing */
+.trace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; padding: 16px 14px; align-items: start; }
+.trace .pager { grid-column: 1 / -1; margin-top: 0; }
+.trace-info { text-align: center; }
+.trace-glyph { font-family: var(--font-ja); font-size: 64px; line-height: 1.15; font-weight: 500; }
+.trace-sub { font-size: 18px; color: var(--muted); margin-bottom: 6px; }
+.trace-info .audio-row { flex-wrap: wrap; justify-content: center; margin-bottom: 0; }
+.trace-pad { position: relative; aspect-ratio: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; color: var(--text);
+  background-image: linear-gradient(to right, transparent calc(50% - .5px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + .5px)), linear-gradient(to bottom, transparent calc(50% - .5px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + .5px)); }
+.trace-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; line-height: 1; opacity: .22; user-select: none; -webkit-user-select: none; pointer-events: none;
+  font-family: "YuKyokasho Yoko", "YuKyokasho", "Klee", "UD Digi Kyokasho N-R", var(--font-ja); }
+.trace-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.trace-side .row { align-items: center; justify-content: space-between; margin-top: 8px; }
+.trace-side .field.check { margin: 0; }
