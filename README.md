@@ -44,7 +44,7 @@ Every card has a `level`: 1 for single words and one or two word phrases, 2 for 
 
 ## Stroke order
 
-The Characters pad shows each character's strokes as a faint numbered guide, and Stroke order draws them one at a time. The data is `strokes.js`, built from [KanjiVG](https://kanjivg.tagaini.net) (copyright Ulrich Apel) and used under the [Creative Commons Attribution-Share Alike 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. `strokes.js` is under that same licence; the rest of the repo is not affected. It holds every kana and every kanji in `kanji-data.js`. To rebuild after adding a kanji, unpack the "main" zip from the KanjiVG releases page and run:
+The Characters pad shows each character's strokes as a faint numbered guide, and Stroke order draws them one at a time. With Check on, each stroke you draw is compared with the next expected one for where it starts and ends, which way it runs and its rough shape. A miss is wiped with a hint (wrong direction, or which stroke comes first), and after two misses the stroke is shown. Nothing is scored or saved. Dots and the small circle on ぱ-row kana pass in either direction. The data is `strokes.js`, built from [KanjiVG](https://kanjivg.tagaini.net) (copyright Ulrich Apel) and used under the [Creative Commons Attribution-Share Alike 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. `strokes.js` is under that same licence; the rest of the repo is not affected. It holds every kana and every kanji in `kanji-data.js`. To rebuild after adding a kanji, unpack the "main" zip from the KanjiVG releases page and run:
 
     python3 tools/build-strokes.py /path/to/kanjivg/kanji
 

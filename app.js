@@ -568,7 +568,7 @@ function showLearn(tab) {
     body.append(grid, el('<h2>Level</h2>'), levels, mix, go);
   } else if (learnPrefs.tab === 'chars') {
     const P = learnPrefs; P.charScript = P.charScript || 'hira'; P.charGroups = P.charGroups || ['basic'];
-    body.append(el('<p class="muted">The character on the left, a box to write in on the right. Watch the stroke order, trace over the faint guide, then turn the guide off and write it from memory. Nothing is graded here.</p>'));
+    body.append(el('<p class="muted">The character on the left, a box to write in on the right. Watch the stroke order, trace over the faint guide, then turn the guide off and write it from memory. Each stroke is checked for order and direction as a hint; nothing is scored or saved.</p>'));
     const form = el(`<form>
       <fieldset class="confidence"><legend>Script</legend>${[['hira', 'Hiragana'], ['kata', 'Katakana'], ['kanji', 'Kanji']].map(([v, l]) => `<label><input type="radio" name="s" value="${v}" ${P.charScript === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</fieldset>
       <fieldset class="confidence" data-groups><legend>Groups</legend>${Object.keys(KANA_ROWS).map(g => `<label><input type="checkbox" name="g" value="${g}" ${P.charGroups.includes(g) ? 'checked' : ''}><span>${GROUP_NAMES[g]}</span></label>`).join('')}</fieldset>
@@ -614,13 +614,37 @@ function flashCard() {
   render(n, 'learn'); next.focus({ preventScroll: true });
   if (state.settings.autoplay) speak(card.ja);
 }
-// Character study: the glyph on the left, a pad on the right to trace or write it. Ink is never saved or judged.
+// Character study: the glyph on the left, a pad on the right to trace or write it. Ink is never saved or scored.
 // Stroke paths come from strokes.js (109 x 109 box per glyph). A two-kana combination sits side by side.
 function strokeSvg(text, cls) {
   const glyphs = [...text]; if (!glyphs.every(g => STROKES[g])) return null;
   const w = 109 * glyphs.length, pad = (w - 109) / 2; let n = 0;
   const body = glyphs.map((g, gi) => `<g transform="translate(${gi * 109} 0)">${STROKES[g].map(([d, x, y]) => `<path d="${d}"/><text x="${x}" y="${y}">${++n}</text>`).join('')}</g>`).join('');
   return el(`<svg class="${cls}" viewBox="0 ${-pad} ${w} ${w}" aria-hidden="true">${body}</svg>`);
+}
+// Stroke comparison, all in canvas pixels. W is the pad width; every tolerance scales with it.
+const STROKE_N = 24;
+function strokeLength(pts) { let t = 0; for (let i = 1; i < pts.length; i++) t += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return t; }
+function resampleStroke(pts) { // STROKE_N points evenly spaced along the stroke
+  const d = [0]; for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = d[d.length - 1], out = []; if (!total) return Array.from({ length: STROKE_N }, () => pts[0]);
+  for (let i = 0, j = 1; i < STROKE_N; i++) {
+    const t = total * i / (STROKE_N - 1); while (j < pts.length - 1 && d[j] < t) j++;
+    const a = pts[j - 1], b = pts[j], f = (t - d[j - 1]) / ((d[j] - d[j - 1]) || 1); out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+  }
+  return out;
+}
+const STROKE_TOL = { start: 0.2, end: 0.22, shape: 0.13, short: 0.4, long: 2.5 }; // fractions of W, and length ratios
+// Returns how far off the stroke is on average (a fraction of W, lower is closer), or Infinity when it does not fit at all.
+function strokeFit(u, ulen, e, W) {
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), T = STROKE_TOL, last = STROKE_N - 1, no = Infinity;
+  if (dist(u[0], e.pts[0]) > T.start * W || dist(u[last], e.pts[last]) > T.end * W) return no;
+  const off = u.reduce((s, p, i) => s + dist(p, e.pts[i]), 0) / STROKE_N / W;
+  if (off > T.shape) return no;
+  if (e.len > 0.15 * W && (ulen < T.short * e.len || ulen > T.long * e.len)) return no;
+  const ec = [e.pts[last][0] - e.pts[0][0], e.pts[last][1] - e.pts[0][1]], uc = [u[last][0] - u[0][0], u[last][1] - u[0][1]], el2 = Math.hypot(...ec), ul = Math.hypot(...uc);
+  if (el2 > 0.05 * W && (ul < 0.02 * W || (ec[0] * uc[0] + ec[1] * uc[1]) / (el2 * ul) < 0.2)) return no; // must run the same way; a dot may go either way
+  return off;
 }
 function charCard() {
   const s = state.chars, it = s.list[s.i];
@@ -631,7 +655,8 @@ function charCard() {
     <div class="card trace">
       <div class="trace-info"><div class="trace-glyph">${esc(it.g)}</div><div class="trace-sub">${esc(it.sub)}</div>${it.more ? `<div class="muted small">${esc(fmtRomaji(it.more))}</div>` : ''}${count ? `<div class="muted small">${count} stroke${count > 1 ? 's' : ''}</div>` : ''}<div data-audio></div></div>
       <div class="trace-pad"><div class="trace-guide" aria-hidden="true">${esc(it.g)}</div><canvas aria-label="Writing box for ${esc(it.g)}"></canvas></div>
-      <div class="row trace-tools"><button type="button" data-clear>Clear</button><button type="button" data-order ${count ? '' : 'hidden'}>▶ Stroke order</button><label class="field check"><input type="checkbox" data-guide ${learnPrefs.guide === false ? '' : 'checked'}><span>Guide</span></label></div>
+      <div class="trace-status small" data-status aria-live="polite"></div>
+      <div class="row trace-tools"><button type="button" data-clear>Clear</button><button type="button" data-order ${count ? '' : 'hidden'}>▶ Stroke order</button><span class="trace-toggles"><label class="field check" ${count ? '' : 'hidden'}><input type="checkbox" data-check ${learnPrefs.check === false ? '' : 'checked'}><span>Check</span></label><label class="field check"><input type="checkbox" data-guide ${learnPrefs.guide === false ? '' : 'checked'}><span>Guide</span></label></span></div>
       <div class="pager"><button type="button" data-prev>← Back</button><button type="button" class="primary" data-next></button></div>
     </div>
     <button class="link" data-done>Back to Study</button></section>`);
@@ -646,17 +671,53 @@ function charCard() {
     Object.assign(ctx, { lineWidth: Math.max(3, w / 26) * dpr, lineCap: 'round', lineJoin: 'round', strokeStyle: getComputedStyle(pad).color });
   };
   const at = ev => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k]; };
-  let last = null;
-  cv.onpointerdown = ev => { ev.preventDefault(); cv.setPointerCapture(ev.pointerId); last = at(ev); ctx.beginPath(); ctx.arc(last[0], last[1], ctx.lineWidth / 2, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); };
-  cv.onpointermove = ev => { if (!last) return; const p = at(ev); ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); last = p; };
-  cv.onpointerup = cv.onpointercancel = () => { last = null; };
-  // Stroke order: draw each stroke in turn over the guide, then clear the demonstration.
+  // Ink: every stroke kept on the pad is in `ink`, so a rejected stroke can be wiped by redrawing the rest.
+  let cur = null; const ink = [];
+  const dot = p => { ctx.beginPath(); ctx.arc(p[0], p[1], ctx.lineWidth / 2, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); };
+  const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  const redraw = () => { ctx.clearRect(0, 0, cv.width, cv.height); ink.forEach(st => { dot(st[0]); for (let i = 1; i < st.length; i++) seg(st[i - 1], st[i]); }); };
+  cv.onpointerdown = ev => { ev.preventDefault(); cv.setPointerCapture(ev.pointerId); cur = [at(ev)]; dot(cur[0]); };
+  cv.onpointermove = ev => { if (!cur) return; const p = at(ev); seg(cur[cur.length - 1], p); cur.push(p); };
+  cv.onpointerup = cv.onpointercancel = () => { if (!cur) return; const st = cur; cur = null; ink.push(st); judge(st); };
+
+  // Stroke check: feedback only, nothing is scored or saved. Each stroke is compared with the next expected one
+  // for where it starts and ends, which way it runs, and its rough shape. A miss is wiped so it can be tried again.
+  const guidePaths = svg ? [...svg.querySelectorAll('path')] : [], status = q('[data-status]'), cbox = q('[data-check]');
+  let k = 0, misses = 0;
+  const expected = i => {
+    if (!expected.cache) expected.cache = [];
+    if (expected.cache[i]) return expected.cache[i];
+    const p = guidePaths[i], vb = svg.viewBox.baseVal, sc = cv.width / vb.width, dx = p.parentNode.transform.baseVal.consolidate().matrix.e, len = p.getTotalLength();
+    const pts = Array.from({ length: STROKE_N }, (_, t) => { const pt = p.getPointAtLength(len * t / (STROKE_N - 1)); return [(pt.x + dx - vb.x) * sc, (pt.y - vb.y) * sc]; });
+    return expected.cache[i] = { pts, len: len * sc };
+  };
+  const say = (text, cls) => { status.textContent = text; status.className = 'trace-status small ' + (cls || ''); };
+  const prompt = () => { if (!count || !cbox.checked) return say(''); k >= count ? say(`All ${count} stroke${count > 1 ? 's' : ''}, in order.`, 'ok') : say(`Stroke ${k + 1} of ${count}.`); };
+  function judge(st) {
+    if (!count || !cbox.checked || k >= count) return; // free drawing
+    const u = resampleStroke(st), ulen = strokeLength(st), W = cv.width, e = expected(k);
+    // It must fit the expected stroke, and no later stroke may fit it clearly better (two parallel lines sit close together).
+    const fit = strokeFit(u, ulen, e, W), later = [...Array(count).keys()].filter(i => i > k).map(i => [strokeFit(u, ulen, expected(i), W), i]).sort((a, b) => a[0] - b[0])[0];
+    const other = later && later[0] < Infinity && later[0] < fit * 0.6 ? later[1] : undefined;
+    if (fit < Infinity && other === undefined) {
+      guidePaths[k].classList.add('done'); k++; misses = 0; return prompt();
+    }
+    ink.pop(); redraw(); misses++;
+    if (other === undefined && strokeFit(u, ulen, { pts: [...e.pts].reverse(), len: e.len }, W) < Infinity) say(`Right stroke, wrong direction. Start stroke ${k + 1} from the other end.`, 'miss');
+    else if (other !== undefined) say(`That is stroke ${other + 1}. Stroke ${k + 1} comes first.`, 'miss');
+    else say(`Not quite. Try stroke ${k + 1} again.`, 'miss');
+    if (misses >= 2) play([k], 500);
+  }
+  const resetCheck = () => { k = 0; misses = 0; guidePaths.forEach(p => p.classList.remove('done')); prompt(); };
+
+  // Stroke order: draw strokes in turn over the guide, then clear the demonstration. `only` limits it to a hint for some strokes.
   let run = 0;
   const stopOrder = () => { run++; pad.querySelectorAll('.trace-demo').forEach(x => x.remove()); };
-  q('[data-order]').onclick = async () => {
+  const play = async (only, linger = 1400) => {
     stopOrder(); const mine = run, demo = strokeSvg(it.g, 'trace-demo'); pad.insertBefore(demo, cv);
-    const paths = [...demo.querySelectorAll('path')], still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    paths.forEach(p => { const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; });
+    const all = [...demo.querySelectorAll('path')], still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    all.forEach(p => { const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; });
+    const paths = only ? only.map(i => all[i]) : all;
     for (const p of paths) {
       if (mine !== run) return;
       const len = p.getTotalLength(); p.nextElementSibling.style.opacity = 1;
@@ -664,17 +725,20 @@ function charCard() {
       else { await p.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 220 + len * 9, easing: 'ease-in-out' }).finished.catch(() => {}); p.style.strokeDashoffset = 0; }
       await wait(still ? 500 : 180);
     }
-    await wait(1400); if (mine === run) stopOrder();
+    await wait(linger); if (mine === run) stopOrder();
   };
-  q('[data-clear]').onclick = () => { stopOrder(); ctx.clearRect(0, 0, cv.width, cv.height); };
-  const gbox = q('[data-guide]'); guide.toggleAttribute('hidden', !gbox.checked);
-  gbox.onchange = () => { learnPrefs.guide = gbox.checked; save('hanasu.learn.v1', learnPrefs); guide.toggleAttribute('hidden', !gbox.checked); };
+  q('[data-order]').onclick = () => play();
+  q('[data-clear]').onclick = () => { stopOrder(); ink.length = 0; redraw(); resetCheck(); };
+  // The guide is hidden with visibility, not display, so its paths can still be measured for the check.
+  const gbox = q('[data-guide]'); guide.classList.toggle('off', !gbox.checked);
+  gbox.onchange = () => { learnPrefs.guide = gbox.checked; save('hanasu.learn.v1', learnPrefs); guide.classList.toggle('off', !gbox.checked); };
+  cbox.onchange = () => { learnPrefs.check = cbox.checked; save('hanasu.learn.v1', learnPrefs); prompt(); };
   const go = d => { const j = s.i + d; if (j < 0) return; stopOrder(); if (j >= s.list.length) return showLearn('chars'); s.i = j; charCard(); };
   const prev = q('[data-prev]'), next = q('[data-next]');
   prev.disabled = s.i === 0; prev.onclick = () => go(-1);
   next.textContent = s.i === s.list.length - 1 ? 'Done' : 'Next'; next.onclick = () => go(1);
   q('[data-done]').onclick = () => { stopOrder(); showLearn('chars'); };
-  render(n, 'learn'); size();
+  render(n, 'learn'); size(); prompt();
 }
 // Lesson text marks romaji as {romaji} so the macron setting applies, and **bold** for the part a line is about.
 function rich(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{(.+?)\}/g, (m, r) => `<span class="rj">${fmtRomaji(r)}</span>`); }
