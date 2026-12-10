@@ -271,3 +271,6 @@ nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:fo
 .trace-demo path { stroke: var(--accent); stroke-width: 5; }
 .trace-demo text { fill: var(--accent) !important; font-weight: 700; opacity: 0; }
 .panel a { color: inherit; }
+
+.kana-hint { min-height: 30px; }
+.kana-hint b { font-size: 20px; margin-left: 6px; }

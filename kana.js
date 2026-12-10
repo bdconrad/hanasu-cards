@@ -116,15 +116,16 @@ function renderKanaChart(body) {
     <fieldset class="confidence"><legend>Mode</legend>
       <label><input type="radio" name="m" value="read" ${kanaPrefs.mode === 'read' ? 'checked' : ''}><span>Read: see the kana, type the romaji</span></label>
       <label><input type="radio" name="m" value="hear" ${kanaPrefs.mode === 'hear' ? 'checked' : ''}><span>Hear: listen, pick the kana from look-alikes</span></label></fieldset>
+    <label class="field check"><input type="checkbox" name="mix" ${kanaPrefs.shuffle !== false ? 'checked' : ''}><span>Shuffle, with the ones you missed last time first. Off goes through the chart in order.</span></label>
     <button class="primary" type="submit">Start</button></form>`);
   form.onsubmit = ev => {
     ev.preventDefault();
     kanaPrefs.groups = [...form.querySelectorAll('input[name=g]:checked')].map(i => i.value);
-    kanaPrefs.mode = form.m.value; saveKanaPrefs();
+    kanaPrefs.mode = form.m.value; kanaPrefs.shuffle = form.mix.checked; saveKanaPrefs();
     const cells = KANA_CELLS.filter(c => kanaPrefs.groups.includes(c.group));
     if (!cells.length) return;
     const missed = cells.filter(c => kstate(c) === 'miss'), rest = cells.filter(c => kstate(c) !== 'miss');
-    state.kana = { queue: [...shuffle(missed), ...shuffle(rest)], total: cells.length, done: 0, results: [], missed: [] };
+    state.kana = { queue: kanaPrefs.shuffle ? [...shuffle(missed), ...shuffle(rest)] : [...cells], total: cells.length, done: 0, results: [], missed: [] };
     kanaNext();
   };
   body.append(form);
@@ -163,6 +164,10 @@ function kanaNext() {
   } else {
     q('[data-prompt]').innerHTML = `<span class="hint">Listen, then pick what you heard.</span>`;
     const row = q('[data-audio-row]'); row.hidden = false; row.replaceChildren(audioButtons(glyph(c)));
+    // For when the voice is unclear: show the romaji of what was played. Off again on every card, so listening stays the default.
+    const hint = el(`<label class="field check kana-hint"><input type="checkbox"><span>Show romaji</span><b hidden>${esc(c.romaji)}</b></label>`);
+    hint.querySelector('input').onchange = ev => { hint.querySelector('b').hidden = !ev.target.checked; };
+    row.after(hint);
     setTimeout(() => speak(glyph(c)), 300);
     const pool = KANA_CELLS.filter(x => x !== c && x.group === c.group);
     const near = shuffle(pool.filter(x => x.row === c.row || x.col === c.col)), far = shuffle(pool.filter(x => x.row !== c.row && x.col !== c.col));

@@ -14,7 +14,7 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 - Study, Characters is a tracing pad (glyph left, canvas right, optional faint guide). It was added for a friend who is learning to write. It keeps no ink and no score, and the Kana tab is not to be changed for it. The stroke check there is a hint only (order, direction, rough shape; a miss is wiped and can be retried) and must stay unscored and unsaved. Its tolerances are `STROKE_TOL` in app.js and were set with simulated strokes, not a finger: tune them from real phone use. Stroke order comes from `strokes.js`, which is generated: run `tools/build-strokes.py` (see README, Stroke order) after `kanji-data.js` gains a kanji, never edit it by hand.
 - Lessons (`lessons.js`) are text only for now: no audio, no rendered clips. Ben is wary of clip bloat. Lesson examples are not deck cards.
 - Group mode was removed on purpose (no use found). Do not bring it back.
-- Production only in Review. Typed romaji, never multiple choice or word banks. The one exception is kana Hear mode, where distractors come from the same row or column.
+- Production only in Review. Typed romaji, never multiple choice or word banks. The one exception is kana Hear mode, where distractors come from the same row or column. Hear mode also has a Show romaji checkbox for when the voice is unclear; it is off again on every card.
 - Confidence (Sure / Kinda / No idea) must be chosen before the check. "Sure" and wrong is logged as an overconfident miss.
 - Cards are interleaved across decks. A session is every selected card at the chosen level; there is no spaced-repetition scheduling. Ben removed it on purpose.
 - Romaji grading: spelling systems unify (Hepburn, Kunrei, macrons, ou/oo, wo/o, final nn). Vowel length is forgiven both ways and the verdict says "read as X". Everything else is strict, including a dropped n. Near misses count as wrong.
@@ -34,7 +34,7 @@ Open http://localhost:8787. `file://` does not work because the decks load with 
 
 ## Offline
 
-`sw.js` caches the shell and decks, network first with cache fallback. Voice clips are not handled there: the page stores them itself in `hanasu-audio-v1` (`AUDIO_CACHE` in app.js, `precacheVoice()`), and the service worker leaves any `hanasu-audio-*` cache alone. If existing clips are re-rendered, bump `AUDIO_CACHE` and `VERSION` in tools/render-audio.py together. New files must be listed in SHELL there. Bump CACHE on changes that should clear old entries. Keep the registration path relative (`sw.js`) because the site lives under /hanasu-cards/ on Pages.
+`sw.js` caches the shell and decks, network first with cache fallback. Its same-origin fetches use `cache: 'no-cache'` (and `reload` at install) so the host's 10 minute browser cache cannot hold back a deploy; keep that. Voice clips are not handled there: the page stores them itself in `hanasu-audio-v1` (`AUDIO_CACHE` in app.js, `precacheVoice()`), and the service worker leaves any `hanasu-audio-*` cache alone. If existing clips are re-rendered, bump `AUDIO_CACHE` and `VERSION` in tools/render-audio.py together. New files must be listed in SHELL there. Bump CACHE on changes that should clear old entries. Keep the registration path relative (`sw.js`) because the site lives under /hanasu-cards/ on Pages.
 
 ## Public repo
 
